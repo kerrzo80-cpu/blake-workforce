@@ -10,7 +10,7 @@ import { downloadChatFile, downloadJobFile, JobFileError } from "./job-files.js"
 type Role = "plumber" | "manager" | "office";
 type PurchasePermission = "create" | "request";
 type WorkforceUser = { loginSession?: string; id: string; email: string; passwordHash: string; name: string; role: Role; organisation: { id: string; name: string; purchasePermission: PurchasePermission } };
-type WorkforceJob = { id: string; plumberId: string; date: string; reference: string; customer: string; site: string; scheduledTime: string; costCentres: string[] };
+type WorkforceJob = { id: string; plumberId: string; date: string; reference: string; customer: string; customerPhone?: string; site: string; scheduledTime: string; costCentres: string[] };
 
 const signInInput = z.object({ email: z.string().email(), password: z.string().min(1) });
 const activityDayInput = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), activities: z.literal("1").optional() });

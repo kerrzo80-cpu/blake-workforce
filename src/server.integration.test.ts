@@ -28,7 +28,7 @@ test("HTTP gateway authenticates, scopes writes and reports upstream failures ho
     if (req.url === "/workforce/accounts/authenticate" || req.url === "/workforce/accounts/provision-from-blake") res.end(JSON.stringify({ account: !disabled && body.email === "test@example.test" ? { id: "account-1", email: "test@example.test", passwordHash, name: "Test", role: "plumber", organisation: { id: "company-1", name: "Test", purchasePermission: "request" } } : null }));
     else if (req.url === "/workforce/push/register") res.end(JSON.stringify({ registered: true }));
     else if (req.url === "/workforce/push/unregister") res.end(JSON.stringify({ unregistered: true }));
-    else if (req.url === "/workforce/mobile/jobs") res.end(JSON.stringify([{ id: "job-1", date: body.date, reference: "JB-TEST", costCentres: ["Bathroom"], tasks: [{ id: "task-1", name: "Bathroom" }] }]));
+    else if (req.url === "/workforce/mobile/jobs") res.end(JSON.stringify([{ id: "job-1", date: body.date, reference: "JB-TEST", customerPhone: "+44 1224 496001", site: "1 Test Street, Aberdeen, AB1 2CD", costCentres: ["Bathroom"], tasks: [{ id: "task-1", name: "Bathroom" }] }]));
     else if (req.url === "/workforce/mobile/directory/jobs") res.end(JSON.stringify({ jobs: [{ id: "job-closed", reference: "JB-CLOSED", title: "Repair", customer: "Customer", customerPhone: "+441234567890", site: "1 Test Street", status: "completed", archived: true, quotedSell: 999999, actualCost: 888888 }], cursor: "", isDone: true, privateLedger: "HIDDEN" }));
     else if (req.url === "/workforce/mobile/directory/job") res.end(JSON.stringify({ status: "completed", archived: true, job: { id: "job-closed", date: body.jobDate, reference: "JB-CLOSED", customer: "Customer", customerPhone: "+441234567890", site: "1 Test Street", scheduledTime: "No allocation", costCentres: ["Kitchen"], tasks: [{ id: "task-1", name: "Kitchen", totalCost: 999 }], notes: [], actualCost: 888888, invoiceId: "SECRET-INVOICE" } }));
     else if (req.url === "/workforce/mobile/variations") res.end(JSON.stringify({ variations: [] }));
@@ -152,7 +152,11 @@ test("HTTP gateway authenticates, scopes writes and reports upstream failures ho
     assert.deepEqual(calls.at(-1)!.body, { accountId: "account-1", companyId: "company-1", date: "2026-09-08", includeActivities: true });
     assert.equal((await fetch(`${base}/v1/jobs/job-1?date=2026-09-08&activities=1`, { headers })).status, 200);
     assert.equal(calls.at(-1)!.body.includeActivities, true);
-    assert.equal((await fetch(`${base}/v1/jobs/job-1?date=2026-09-08`, { headers })).status, 200);
+    const assignedJob = await fetch(`${base}/v1/jobs/job-1?date=2026-09-08`, { headers });
+    assert.equal(assignedJob.status, 200);
+    const contact = await assignedJob.json() as { customerPhone: string; site: string };
+    assert.equal(contact.customerPhone, "+44 1224 496001");
+    assert.equal(contact.site, "1 Test Street, Aberdeen, AB1 2CD");
     assert.equal(calls.at(-1)!.body.includeActivities, undefined);
 
     assert.equal((await fetch(`${base}/v1/unscheduled/jobs`)).status, 401);
