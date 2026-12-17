@@ -28,7 +28,9 @@ test("HTTP gateway authenticates, scopes writes and reports upstream failures ho
     if (req.url === "/workforce/accounts/authenticate" || req.url === "/workforce/accounts/provision-from-blake") res.end(JSON.stringify({ account: !disabled && body.email === "test@example.test" ? { id: "account-1", email: "test@example.test", passwordHash, name: "Test", role: "plumber", organisation: { id: "company-1", name: "Test", purchasePermission: "request" } } : null }));
     else if (req.url === "/workforce/push/register") res.end(JSON.stringify({ registered: true }));
     else if (req.url === "/workforce/push/unregister") res.end(JSON.stringify({ unregistered: true }));
-    else if (req.url === "/workforce/mobile/jobs") res.end(JSON.stringify([{ id: "job-1", date: body.date, reference: "JB-TEST", costCentres: ["Bathroom"], tasks: [{ id: "task-1", name: "Bathroom" }] }]));
+    else if (req.url === "/workforce/mobile/jobs") res.end(JSON.stringify([{ id: "job-1", date: body.date, reference: "JB-TEST", customerPhone: "+44 1224 496001", site: "1 Test Street, Aberdeen, AB1 2CD", costCentres: ["Bathroom"], tasks: [{ id: "task-1", name: "Bathroom" }] }]));
+    else if (req.url === "/workforce/mobile/variations") res.end(JSON.stringify({ variations: [] }));
+    else if (req.url === "/workforce/mobile/variations/request") res.end(JSON.stringify({ id: "variation-1", reference: "VN-TEST" }));
     else if (req.url === "/workforce/mobile/purchase") res.end(JSON.stringify({ reference: "POR-TEST", status: "requested" }));
     else if (req.url?.startsWith("/workforce/mobile/work/") || req.url?.startsWith("/workforce/mobile/completions/")) res.end(JSON.stringify({id:"saved-record",active:false,status:"signed"}));
     else if (req.url === "/workforce/mobile/time") res.end(JSON.stringify({ ok: true, status: "pending-office-review" }));
@@ -110,6 +112,19 @@ test("HTTP gateway authenticates, scopes writes and reports upstream failures ho
       assert.deepEqual(calls.filter(call => call.path === "/workforce/push/unregister").at(-1)!.body, { accountId: "account-1", companyId: "company-1", token });
     }
     assert.equal((await fetch(`${base}/v1/push-tokens`, { method: "POST", headers, body: JSON.stringify({ token: "invalid", platform: "ios" }) })).status, 400);
+    const variationUrl = `${base}/v1/jobs/job-1/variations`;
+    const variation = { title: "Repair leak", scope: "Replace a leaking valve", jobDate: "2026-09-08",
+      recipientEmail: "customer@example.test", expectedTerms: "Time and materials", key: "request-once" };
+    assert.equal((await fetch(`${variationUrl}?date=2026-09-08`)).status, 401);
+    assert.equal((await fetch(`${variationUrl}?date=2026-09-08&companyId=foreign`, { headers })).status, 200);
+    assert.deepEqual(calls.at(-1)!.body, { accountId: "account-1", companyId: "company-1", jobId: "job-1", jobDate: "2026-09-08" });
+    assert.equal((await fetch(variationUrl, { method: "POST", headers, body: JSON.stringify({ ...variation, scope: " " }) })).status, 400);
+    const variationResponse = await fetch(variationUrl, { method: "POST", headers,
+      body: JSON.stringify({ ...variation, accountId: "foreign", companyId: "foreign", jobId: "foreign" }) });
+    assert.equal(variationResponse.status, 200);
+    assert.deepEqual(await variationResponse.json(), { id: "variation-1", reference: "VN-TEST" });
+    assert.deepEqual(calls.at(-1), { path: "/workforce/mobile/variations/request",
+      body: { ...variation, accountId: "account-1", companyId: "company-1", jobId: "job-1" } });
     const legacyJobs = await fetch(`${base}/v1/jobs?date=2026-09-08`, { headers });
     assert.equal(legacyJobs.status, 200);
     assert.equal(calls.at(-1)!.body.includeActivities, undefined);
@@ -118,7 +133,11 @@ test("HTTP gateway authenticates, scopes writes and reports upstream failures ho
     assert.deepEqual(calls.at(-1)!.body, { accountId: "account-1", companyId: "company-1", date: "2026-09-08", includeActivities: true });
     assert.equal((await fetch(`${base}/v1/jobs/job-1?date=2026-09-08&activities=1`, { headers })).status, 200);
     assert.equal(calls.at(-1)!.body.includeActivities, true);
-    assert.equal((await fetch(`${base}/v1/jobs/job-1?date=2026-09-08`, { headers })).status, 200);
+    const assignedJob = await fetch(`${base}/v1/jobs/job-1?date=2026-09-08`, { headers });
+    assert.equal(assignedJob.status, 200);
+    const contact = await assignedJob.json() as { customerPhone: string; site: string };
+    assert.equal(contact.customerPhone, "+44 1224 496001");
+    assert.equal(contact.site, "1 Test Street, Aberdeen, AB1 2CD");
     assert.equal(calls.at(-1)!.body.includeActivities, undefined);
 
     assert.equal((await fetch(`${base}/v1/unscheduled/jobs`)).status, 401);
