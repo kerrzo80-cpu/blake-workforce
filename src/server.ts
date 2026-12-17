@@ -351,6 +351,33 @@ app.get("/v1/jobs/:jobId", async (request, reply) => {
     return result.job ?? reply.code(404).send({ error: "Job not found." });
   } catch (error) { return failure(error, request, reply); }
 });
+app.get("/v1/jobs/:jobId/variations", async (request, reply) => {
+  try {
+    const user = await currentUser(request);
+    const query = dayInput.safeParse(request.query);
+    if (!query.success) return reply.code(400).send({ error: "Choose a valid visit date." });
+    return await blakeStore("/workforce/mobile/variations", {
+      ...actor(user), jobId: (request.params as { jobId: string }).jobId, jobDate: query.data.date,
+    });
+  } catch (error) { return failure(error, request, reply); }
+});
+
+const variationInput = z.object({
+  jobDate: jobDateInput, title: z.string().trim().min(1).max(120),
+  scope: z.string().trim().min(1).max(2000), recipientEmail: z.string().trim().email().max(254),
+  expectedTerms: z.string().min(1).max(2000), key: z.string().min(1).max(200),
+});
+app.post("/v1/jobs/:jobId/variations", async (request, reply) => {
+  try {
+    const user = await currentUser(request);
+    const input = variationInput.safeParse(request.body);
+    if (!input.success) return reply.code(400).send({ error: "Check the variation scope, customer email and daywork terms." });
+    return await blakeStore("/workforce/mobile/variations/request", {
+      ...input.data, ...actor(user), jobId: (request.params as { jobId: string }).jobId,
+    });
+  } catch (error) { return failure(error, request, reply); }
+});
+
 app.post("/v1/jobs/:jobId/purchase-orders", async (request, reply) => {
   try {
     const user = await currentUser(request);
