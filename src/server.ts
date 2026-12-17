@@ -10,7 +10,7 @@ import { downloadChatFile, downloadJobFile, JobFileError } from "./job-files.js"
 type Role = "plumber" | "manager" | "office";
 type PurchasePermission = "create" | "request";
 type WorkforceUser = { loginSession?: string; id: string; email: string; passwordHash: string; name: string; role: Role; organisation: { id: string; name: string; purchasePermission: PurchasePermission } };
-type WorkforceJob = { id: string; plumberId: string; date: string; reference: string; customer: string; site: string; scheduledTime: string; costCentres: string[] };
+type WorkforceJob = { id: string; plumberId: string; date: string; reference: string; customer: string; customerPhone?: string; site: string; scheduledTime: string; costCentres: string[] };
 
 const signInInput = z.object({ email: z.string().email(), password: z.string().min(1) });
 const activityDayInput = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), activities: z.literal("1").optional() });
@@ -351,6 +351,33 @@ app.get("/v1/jobs/:jobId", async (request, reply) => {
     return result.job ?? reply.code(404).send({ error: "Job not found." });
   } catch (error) { return failure(error, request, reply); }
 });
+app.get("/v1/jobs/:jobId/variations", async (request, reply) => {
+  try {
+    const user = await currentUser(request);
+    const query = dayInput.safeParse(request.query);
+    if (!query.success) return reply.code(400).send({ error: "Choose a valid visit date." });
+    return await blakeStore("/workforce/mobile/variations", {
+      ...actor(user), jobId: (request.params as { jobId: string }).jobId, jobDate: query.data.date,
+    });
+  } catch (error) { return failure(error, request, reply); }
+});
+
+const variationInput = z.object({
+  jobDate: jobDateInput, title: z.string().trim().min(1).max(120),
+  scope: z.string().trim().min(1).max(2000), recipientEmail: z.string().trim().email().max(254),
+  expectedTerms: z.string().min(1).max(2000), key: z.string().min(1).max(200),
+});
+app.post("/v1/jobs/:jobId/variations", async (request, reply) => {
+  try {
+    const user = await currentUser(request);
+    const input = variationInput.safeParse(request.body);
+    if (!input.success) return reply.code(400).send({ error: "Check the variation scope, customer email and daywork terms." });
+    return await blakeStore("/workforce/mobile/variations/request", {
+      ...input.data, ...actor(user), jobId: (request.params as { jobId: string }).jobId,
+    });
+  } catch (error) { return failure(error, request, reply); }
+});
+
 app.post("/v1/jobs/:jobId/purchase-orders", async (request, reply) => {
   try {
     const user = await currentUser(request);
