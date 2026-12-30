@@ -241,10 +241,19 @@ for (const route of ["tasks", "work"]) app.get(`/v1/unscheduled/jobs/:jobId/${ro
 app.post("/v1/unscheduled/jobs/:jobId/work/amend", async (request, reply) => {
   try {
     const clockInput = z.string().length(5).refine(value => minutesFromClock(value) !== null);
-    const input = z.object({ jobDate: jobDateInput, taskId: z.string().min(1).max(100), key: z.string().min(1).max(200), start: clockInput, finish: clockInput, finishDate: jobDateInput.optional(), breakMinutes: z.number().int().min(0).max(1439).optional(), notes: z.string().trim().min(1).max(450), sessionId: z.string().min(1).max(100).optional(), expectedVersion: z.number().int().positive().optional() }).safeParse(request.body);
+    const input = z.object({ jobDate: jobDateInput, taskId: z.string().min(1).max(100), key: z.string().min(1).max(200), start: clockInput, finish: clockInput, finishDate: jobDateInput.optional(), breakMinutes: z.number().int().min(0).max(1439).optional(), notes: z.string().trim().min(1).max(500), sessionId: z.string().min(1).max(100).optional(), legacyEntryId: z.string().min(1).max(100).optional(), expectedVersion: z.number().int().positive().optional() }).safeParse(request.body);
     if (!input.success) return reply.code(400).send({ error: "Enter a cost centre, start/end times and reason." });
     const user = await currentUser(request);
     return await blakeStore("/workforce/mobile/unscheduled/submit", { ...input.data, ...actor(user), jobId: (request.params as { jobId: string }).jobId });
+  } catch (error) { return failure(error, request, reply); }
+});
+app.post("/v1/jobs/:jobId/assign-self", async (request, reply) => {
+  try {
+    const clockInput = z.string().length(5).refine(value => minutesFromClock(value) !== null);
+    const parsed = z.object({ jobDate: jobDateInput, taskId: z.string().min(1).max(100), start: clockInput, finish: clockInput, key: z.string().min(1).max(200) }).refine(value => value.start < value.finish).safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Choose a date, cost centre and valid start/end times." });
+    const user = await currentUser(request);
+    return await blakeStore("/workforce/mobile/jobs/assign-self", { ...parsed.data, ...actor(user), jobId: (request.params as { jobId: string }).jobId });
   } catch (error) { return failure(error, request, reply); }
 });
 app.get("/v1/jobs", async (request, reply) => {

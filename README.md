@@ -22,3 +22,9 @@ Use Node.js 22, then run `npm ci --no-audit --no-fund`, `npm run typecheck` and 
 Pull requests run the same commands through the verification workflow, without deployment or signing credentials. Passing these checks verifies the gateway software, not a released native binary or provider delivery.
 
 Coordinate the reviewed Blake backend, gateway and native versions. The updated client requires the corresponding break-recording and protected-file routes. Align the authorised backend/gateway release before distributing the client. A draft PR or successful verification job does not authorise a Production deployment.
+
+## Self-assignment and submitted-time corrections
+
+`POST /v1/jobs/:jobId/assign-self` forwards a validated work date, cost centre, booking start/end and idempotency key to Blake. Account and company come from the authenticated session; client-supplied employee/account/company identifiers cannot change the actor. Blake enforces employee identity, working hours, booking clashes and job availability.
+
+`POST /v1/unscheduled/jobs/:jobId/work/amend` also forwards `legacyEntryId` and `expectedVersion` when correcting an earlier time confirmation. The matching Blake change lets the current account amend its own submitted scheduled time after rescheduling and record late time on completed/invoiced jobs. Approved/posted hours remain locked. Deploy the reviewed Blake backend before the gateway and client.
