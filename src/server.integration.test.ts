@@ -34,6 +34,7 @@ test("HTTP gateway authenticates, scopes writes and reports upstream failures ho
     else if (req.url === "/workforce/mobile/purchase") res.end(JSON.stringify({ reference: "POR-TEST", status: "requested" }));
     else if (req.url?.startsWith("/workforce/mobile/work/") || req.url?.startsWith("/workforce/mobile/completions/")) res.end(JSON.stringify({id:"saved-record",active:false,status:"signed"}));
     else if (req.url === "/workforce/mobile/time") res.end(JSON.stringify({ ok: true, status: "pending-office-review" }));
+    else if (req.url === "/workforce/mobile/jobs/assign-self") res.end(JSON.stringify({id:"self-booking"}));
     else if (req.url === "/workforce/mobile/unscheduled/jobs") res.end(JSON.stringify({ jobs: [{ id: "job-1", reference: "JB-TEST" }], cursor: "next", isDone: true }));
     else if (req.url === "/workforce/mobile/unscheduled/tasks") res.end(JSON.stringify([{ id: "task-1", name: "Bathroom" }]));
     else if (req.url === "/workforce/mobile/unscheduled/work") res.end(JSON.stringify({ sessions: [], active: null }));
@@ -145,8 +146,17 @@ test("HTTP gateway authenticates, scopes writes and reports upstream failures ho
     assert.deepEqual(calls.find(call => call.path === "/workforce/mobile/unscheduled/jobs")!.body, { accountId: "account-1", companyId: "company-1", cursor: "page" });
     assert.equal((await fetch(`${base}/v1/unscheduled/jobs/job-1/tasks`, { headers })).status, 200);
     assert.equal((await fetch(`${base}/v1/unscheduled/jobs/job-1/work?date=2026-09-08`, { headers })).status, 200);
+    const selfAssignment = { jobDate: "2026-09-08", taskId: "task-1", start: "08:00", finish: "10:00", key: "assign-self", accountId: "foreign", companyId: "foreign", engineerId: "foreign" };
+    assert.equal((await fetch(`${base}/v1/jobs/job-1/assign-self`, {method:"POST",headers,body:JSON.stringify(selfAssignment)})).status,200);
+    assert.deepEqual(calls.at(-1), {path:"/workforce/mobile/jobs/assign-self",body:{jobId:"job-1",accountId:"account-1",companyId:"company-1",jobDate:"2026-09-08",taskId:"task-1",start:"08:00",finish:"10:00",key:"assign-self"}});
+    assert.equal((await fetch(`${base}/v1/jobs/job-1/assign-self`, {method:"POST",headers,body:JSON.stringify({...selfAssignment,finish:"07:00"})})).status,400);
+    assert.equal((await fetch(`${base}/v1/jobs/job-1/assign-self`, {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(selfAssignment)})).status,401);
     const unscheduled = { jobDate: "2026-09-08", taskId: "task-1", key: "forgotten-time", start: "08:00", finish: "09:00", notes: "Extra visit", accountId: "foreign", companyId: "foreign" };
     assert.equal((await fetch(`${base}/v1/unscheduled/jobs/job-1/work/amend`, { method: "POST", headers, body: JSON.stringify(unscheduled) })).status, 200);
+    assert.equal((await fetch(`${base}/v1/unscheduled/jobs/job-1/work/amend`, {method:"POST",headers,body:JSON.stringify({...unscheduled,legacyEntryId:"legacy-1",expectedVersion:2})})).status,200);
+    assert.equal(calls.at(-1)!.body.legacyEntryId,"legacy-1");
+    assert.equal(calls.at(-1)!.body.expectedVersion,2);
+
     const posted = calls.find(call => call.path === "/workforce/mobile/unscheduled/submit")!.body;
     assert.equal(posted.accountId, "account-1"); assert.equal(posted.companyId, "company-1"); assert.equal(posted.jobId, "job-1");
     assert.equal((await fetch(`${base}/v1/unscheduled/jobs/job-1/work/amend`, { method: "POST", headers, body: JSON.stringify({ ...unscheduled, notes: "" }) })).status, 400);
