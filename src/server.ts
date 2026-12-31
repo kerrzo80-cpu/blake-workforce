@@ -224,7 +224,7 @@ app.post("/v1/price-work/extras",async(request,reply)=>{
 });
 app.get("/v1/unscheduled/jobs", async (request, reply) => {
   try {
-    const input = z.object({ cursor: z.string().max(4000).optional() }).safeParse(request.query);
+    const input = z.object({ cursor: z.string().max(4000).optional(), search: z.string().trim().max(200).optional() }).safeParse(request.query);
     if (!input.success) return reply.code(400).send({ error: "Invalid page." });
     const user = await currentUser(request);
     return await blakeStore("/workforce/mobile/unscheduled/jobs", { ...input.data, ...actor(user) });
