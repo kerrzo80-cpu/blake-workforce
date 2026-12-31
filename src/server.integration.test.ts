@@ -163,6 +163,12 @@ test("HTTP gateway authenticates, scopes writes and reports upstream failures ho
     assert.equal((await fetch(`${base}/v1/unscheduled/jobs`)).status, 401);
     assert.equal((await fetch(`${base}/v1/unscheduled/jobs?cursor=page`, { headers })).status, 200);
     assert.deepEqual(calls.find(call => call.path === "/workforce/mobile/unscheduled/jobs")!.body, { accountId: "account-1", companyId: "company-1", cursor: "page" });
+    assert.equal((await fetch(`${base}/v1/unscheduled/jobs?cursor=matching-page&search=${encodeURIComponent(" JB- 04584 ")}&companyId=foreign&accountId=foreign`, { headers })).status, 200);
+    assert.deepEqual(calls.filter(call => call.path === "/workforce/mobile/unscheduled/jobs").at(-1)!.body, { accountId: "account-1", companyId: "company-1", cursor: "matching-page", search: "JB- 04584" });
+    const catalogueCalls = calls.filter(call => call.path === "/workforce/mobile/unscheduled/jobs").length;
+    assert.equal((await fetch(`${base}/v1/unscheduled/jobs?search=${"x".repeat(201)}`, { headers })).status, 400);
+    assert.equal(calls.filter(call => call.path === "/workforce/mobile/unscheduled/jobs").length, catalogueCalls);
+
     assert.equal((await fetch(`${base}/v1/unscheduled/jobs/job-1/tasks`, { headers })).status, 200);
     assert.equal((await fetch(`${base}/v1/unscheduled/jobs/job-1/work?date=2026-09-08`, { headers })).status, 200);
     const selfAssignment = { jobDate: "2026-09-08", taskId: "task-1", start: "08:00", finish: "10:00", key: "assign-self", accountId: "foreign", companyId: "foreign", engineerId: "foreign" };
